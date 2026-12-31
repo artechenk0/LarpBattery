@@ -1,6 +1,6 @@
 # PowerShell 7. Reads resource bytes only, without loading the updater as an assembly.
 $ErrorActionPreference = 'Stop'
-$file = Join-Path $PSScriptRoot '../.tools/G435Update_3.1.1.14.exe'
+$file = Join-Path $PSScriptRoot '../../.tools/G435Update_3.1.1.14.exe'
 if ((Get-FileHash $file).Hash -ne '73A3A8FE71F043DBCEF245FCD92D7B17BCA2FF68222AE17E3B353018DC0C701A') {
     throw 'Expected the inspected Logitech 3.1.1.14 package'
 }

@@ -1,11 +1,12 @@
 """Reproducible, allowlisted source kit for a native PowerShell build without Node."""
 
 from hashlib import sha256
+from os import name as os_name
 from pathlib import Path
 from subprocess import check_call, check_output
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 PATTERNS = (
     "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml", "Build.cmd",
     "crates/*/Cargo.toml", "crates/*/build.rs", "crates/*/src/**/*.rs", "crates/*/examples/*.rs",
@@ -15,7 +16,9 @@ PATTERNS = (
     "frontend/vite.config.ts", "frontend/playwright.config.ts", "frontend/index.html",
     "frontend/src/**/*.ts", "frontend/src/**/*.tsx", "frontend/src/**/*.css", "frontend/tests/*.ts",
     "frontend/dist/index.html", "frontend/dist/assets/*.js", "frontend/dist/assets/*.css",
-    "scripts/build.ps1", "scripts/verify-exe.ps1", "scripts/measure.ps1", "scripts/G435-smart.cmd", "scripts/snapshot.ps1",
+    "scripts/build.ps1", "scripts/release/verify-exe.ps1",
+    "scripts/diagnostics/measure.ps1", "scripts/diagnostics/G435-smart.cmd",
+    "scripts/diagnostics/snapshot.ps1",
     "docs/WINDOWS.md",
 )
 
@@ -23,7 +26,8 @@ PATTERNS = (
 def main():
     revision = check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     # Always rebuild before exporting. A checksum of a stale dist is not enough.
-    check_call(["npm", "run", "build"], cwd=ROOT / "frontend")
+    npm = "npm.cmd" if os_name == "nt" else "npm"
+    check_call([npm, "run", "build"], cwd=ROOT / "frontend")
     files = {}
     for pattern in PATTERNS:
         paths = list(ROOT.glob(pattern))

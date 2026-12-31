@@ -1,6 +1,6 @@
 @echo off
 setlocal
-cd /d "%~dp0.." || exit /b 1
+cd /d "%~dp0..\.." || exit /b 1
 if not exist "target\debug\battery-probe.exe" (
     echo Run .\scripts\build.ps1 first.
     pause

@@ -71,9 +71,9 @@ jobs:
       - name: Check application and lockfile versions
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            node scripts/version.mjs --check "$GITHUB_REF_NAME"
+            node scripts/release/version.mjs --check "$GITHUB_REF_NAME"
           else
-            node scripts/version.mjs --check
+            node scripts/release/version.mjs --check
           fi
       - run: cargo build -p batteryshow-windows --example demo-driver --no-default-features --locked
       - name: Build and test React with the Rust demo driver

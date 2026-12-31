@@ -44,7 +44,7 @@ function Build-Variant {
     $exe = Join-Path $folder 'BatteryShow.exe'
     Copy-Item -LiteralPath $source -Destination $exe -Force
     if ($Name -eq 'full') {
-        & "$PSScriptRoot/verify-exe.ps1" -Exe $exe -Smoke:($Task -eq 'ci')
+        & "$PSScriptRoot/release/verify-exe.ps1" -Exe $exe -Smoke:($Task -eq 'ci')
     }
     $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
     "$($hash.ToLowerInvariant())  BatteryShow.exe" | Set-Content -LiteralPath "$exe.sha256" -Encoding Ascii

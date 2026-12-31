@@ -12,7 +12,7 @@ try {
     $tag = "v$Version"
     if (Invoke-ReleaseGit tag --list $tag) { throw "Tag already exists: $tag" }
     $start = Invoke-ReleaseGit rev-parse HEAD
-    node scripts/version.mjs --set $Version
+    node scripts/release/version.mjs --set $Version
     if ($LASTEXITCODE) { throw 'Version update failed' }
     & ./build.ps1 release
     if ((Invoke-ReleaseGit rev-parse HEAD) -ne $start -or (Invoke-ReleaseGit diff --cached --name-only)) {
