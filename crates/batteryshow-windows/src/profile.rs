@@ -36,6 +36,8 @@ struct Entry {
     kind: String,
     bluetooth: bool,
     alias: String,
+    #[serde(default)]
+    removed: bool,
     taskbar: bool,
     alerts: bool,
 }
@@ -59,6 +61,7 @@ impl From<&Device> for Entry {
             kind: kind_name(identity.kind).into(),
             bluetooth: identity.transport == Transport::Bluetooth,
             alias: preferences.alias.clone(),
+            removed: preferences.removed,
             taskbar: preferences.taskbar,
             alerts: preferences.alerts,
         }
@@ -118,6 +121,7 @@ impl Settings {
                 identity,
                 Preferences {
                     alias: entry.alias,
+                    removed: entry.removed,
                     taskbar: entry.taskbar,
                     alerts: entry.alerts,
                 },
@@ -251,6 +255,7 @@ mod tests {
         );
         let prefs = Preferences {
             alias: "Моя мышка".into(),
+            removed: true,
             taskbar: false,
             alerts: true,
         };

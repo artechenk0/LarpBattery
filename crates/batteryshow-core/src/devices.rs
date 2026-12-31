@@ -110,6 +110,8 @@ pub enum Observation {
     Offline,
     /// Link state is ambiguous, e.g. AJ159 flag 01. Ignore cached percentages.
     Unconfirmed,
+    /// Receiver reports either charging or shutdown.
+    ChargingOrOff,
     /// No new data, e.g. a busy audio endpoint. Do not change previous state.
     Deferred,
 }
@@ -143,6 +145,8 @@ pub struct Preferences {
     pub alias: String,
     /// Include in available taskbar space.
     pub taskbar: bool,
+    /// Exclude from the panel, taskbar and notifications.
+    pub removed: bool,
     /// Warn when a threshold is crossed.
     pub alerts: bool,
 }
@@ -152,6 +156,7 @@ impl Default for Preferences {
         Self {
             alias: String::new(),
             taskbar: true,
+            removed: false,
             alerts: true,
         }
     }
@@ -163,6 +168,8 @@ pub struct Device {
     identity: Identity,
     preferences: Preferences,
     link: Link,
+    rises: u8,
+    ambiguous: bool,
     power: Power,
     level: Option<Level>,
     last: Option<(Level, Duration)>,
@@ -176,6 +183,8 @@ impl Device {
             identity,
             preferences,
             link: Link::Unconfirmed,
+            rises: 0,
+            ambiguous: false,
             power: Power::Unknown,
             level: None,
             last: None,
@@ -202,6 +211,17 @@ impl Device {
     pub fn link(&self) -> Link {
         self.link
     }
+    /// Receiver cannot distinguish charging from shutdown.
+    pub fn charging_or_off(&self) -> bool {
+        self.ambiguous
+    }
+    /// A short-lived hint only. Never change the confirmed power or badge.
+    pub fn likely_charging(&self, now: Duration) -> bool {
+        self.rises >= 2
+            && self
+                .updated()
+                .is_some_and(|t| now.saturating_sub(t) < Duration::from_secs(1200))
+    }
     /// Current charging status.
     pub fn power(&self) -> Power {
         self.power
@@ -220,7 +240,8 @@ impl Device {
     }
     /// Taskbar eligibility before the available width is applied.
     pub fn visible(&self, now: Duration) -> bool {
-        self.preferences.taskbar
+        !self.preferences.removed
+            && self.preferences.taskbar
             && (self.link == Link::Online
                 || self
                     .lost_at
@@ -239,6 +260,21 @@ impl Device {
             .map_or(Badge::None, Badge::Dot)
     }
     fn observe(&mut self, data: Observation, now: Duration) -> Option<Threshold> {
+        if data != Observation::Deferred {
+            self.rises = match (data, self.level, self.updated()) {
+                (Observation::Online(Some(next), Power::Unknown), Some(prev), Some(at))
+                    if self.power == Power::Unknown
+                        && now > at
+                        && now - at <= Duration::from_secs(1200)
+                        && next.approximate() == prev.approximate()
+                        && next.value() > prev.value() =>
+                {
+                    self.rises.saturating_add(1)
+                }
+                _ => 0,
+            };
+            self.ambiguous = data == Observation::ChargingOrOff;
+        }
         match data {
             Observation::Online(level, power) => {
                 self.link = Link::Online;
@@ -248,7 +284,7 @@ impl Device {
                 let current = level?;
                 self.last = Some((current, now));
                 let prior = self.baseline.replace(current)?;
-                if self.preferences.alerts {
+                if !self.preferences.removed && self.preferences.alerts {
                     return current.band().filter(|t| prior.value() > t.percent());
                 }
             }
@@ -261,7 +297,7 @@ impl Device {
                 self.level = None;
                 self.power = Power::Unknown;
             }
-            Observation::Unconfirmed => {
+            Observation::Unconfirmed | Observation::ChargingOrOff => {
                 self.link = Link::Unconfirmed;
                 self.lost_at = None;
                 self.power = Power::Unknown;
@@ -428,6 +464,26 @@ mod tests {
         }
     }
     #[test]
+    fn trend_expires_and_never_confirms_charging() {
+        let mut r = Registry::default();
+        for (t, p) in [(0, 33), (900, 37), (1800, 40)] {
+            r.observe(
+                identity("a"),
+                Observation::Online(Level::new(p, true), Power::Unknown),
+                D::from_secs(t),
+            );
+        }
+        let d = r.get("a").expect("registered");
+        assert!(d.likely_charging(D::from_secs(1801)));
+        assert!(!d.likely_charging(D::from_secs(3000)));
+        assert_eq!(d.badge(), Badge::None);
+        r.observe(identity("a"), Observation::Offline, D::from_secs(1802));
+        assert!(!r
+            .get("a")
+            .expect("registered")
+            .likely_charging(D::from_secs(1802)));
+    }
+    #[test]
     fn same_model_two_ids_reconnect_and_repeat_offline() {
         let t = D::from_secs;
         let mut r = Registry::default();
@@ -440,6 +496,7 @@ mod tests {
                 alias: "Left".into(),
                 taskbar: false,
                 alerts: false,
+                removed: false,
             },
         );
         assert_eq!(r.ordered().len(), 2);

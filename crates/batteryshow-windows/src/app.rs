@@ -16,6 +16,8 @@ use std::{collections::BTreeMap, time::Duration};
 pub enum Command {
     Rename { id: String, name: String },
     Taskbar { id: String, value: bool },
+    Scan,
+    Removed { id: String, value: bool },
     Alerts { id: String, value: bool },
     Startup { value: bool },
     Logging { value: bool },
@@ -39,6 +41,7 @@ pub enum Playback {
 pub enum Effect {
     None,
     Save { startup_changed: bool },
+    Scan,
     Refresh(String),
     Notify(Notice),
 }
@@ -72,6 +75,8 @@ pub struct Row {
     pub percent: Option<u8>,
     pub tone: &'static str,
     pub updated: Option<u64>,
+    pub charging: bool,
+    pub removed: bool,
     pub taskbar: bool,
     pub alerts: bool,
     pub can_refresh: bool,
@@ -131,14 +136,15 @@ fn label(level: Option<Level>) -> String {
     )
 }
 
-fn status(device: &Device) -> &'static str {
+fn status(device: &Device, now: Duration) -> &'static str {
     match device.link() {
         Link::Offline => "Disconnected",
+        Link::Unconfirmed if device.charging_or_off() => "Charging or switched off",
         Link::Unconfirmed => "Link unconfirmed",
         Link::Online => match (device.power(), device.level()) {
             (Power::Charging, _) => "Charging",
             (_, None) => "Battery unknown",
-            (_, Some(level)) if level.band().is_some() => "Low battery",
+            (Power::Unknown, _) if device.likely_charging(now) => "Likely charging",
             (Power::Battery, _) => "On battery",
             (Power::Unknown, _) => "Charging unknown",
         },
@@ -264,6 +270,12 @@ impl App {
     pub fn command(&mut self, command: Command) -> Result<Effect, &'static str> {
         let mut startup_changed = false;
         match command {
+            Command::Scan => {
+                return Ok(match self.source {
+                    Source::Live(_) => Effect::Scan,
+                    Source::Virtual(_) => Effect::None,
+                })
+            }
             Command::DismissNotice => {
                 self.notice = None;
                 return Ok(Effect::None);
@@ -320,6 +332,7 @@ impl App {
             Command::Logging { value } => self.general.logging = value,
             Command::Rename { ref id, .. }
             | Command::Taskbar { ref id, .. }
+            | Command::Removed { ref id, .. }
             | Command::Alerts { ref id, .. } => {
                 let mut prefs = self
                     .devices()
@@ -335,6 +348,7 @@ impl App {
                         prefs.alias = name.trim().into();
                     }
                     Command::Taskbar { value, .. } => prefs.taskbar = value,
+                    Command::Removed { value, .. } => prefs.removed = value,
                     Command::Alerts { value, .. } => prefs.alerts = value,
                     _ => unreachable!("matched a device preference"),
                 }
@@ -399,7 +413,7 @@ impl App {
                         Transport::Bluetooth => "Bluetooth",
                         Transport::Radio => "2.4 GHz",
                     },
-                    status: status(d),
+                    status: status(d, now),
                     connected: d.link() == Link::Online,
                     pending: d.link() == Link::Unconfirmed
                         && probe.is_some()
@@ -418,6 +432,8 @@ impl App {
                     updated: d
                         .updated()
                         .map(|t| self.started.saturating_add(t).as_millis() as u64),
+                    charging: d.badge() == Badge::Bolt,
+                    removed: d.preferences().removed,
                     taskbar: d.preferences().taskbar,
                     alerts: d.preferences().alerts,
                     can_refresh,
@@ -493,6 +509,22 @@ mod tests {
         app.command(Command::DismissNotice).expect("dismiss");
         app.advance(Duration::from_secs(8));
         assert!(app.snapshot(Duration::ZERO).notice.is_none());
+    }
+    #[test]
+    fn removing_suppresses_alerts_until_restored() {
+        let mut app = App::live(Settings::default(), Duration::ZERO);
+        let sample = |p| Observation::Online(Level::new(p, false), Power::Unknown);
+        app.observe(mouse(), sample(35), Duration::ZERO);
+        let removed = |value| Command::Removed {
+            id: "mouse".into(),
+            value,
+        };
+        app.command(removed(true)).expect("remove");
+        assert!(app.observe(mouse(), sample(17), Duration::ZERO).is_none());
+        assert!(app.snapshot(Duration::ZERO).indicators.is_empty());
+        app.command(removed(false)).expect("restore");
+        assert_eq!(app.snapshot(Duration::ZERO).indicators.len(), 1);
+        assert!(app.observe(mouse(), sample(9), Duration::ZERO).is_some());
     }
     #[test]
     fn hidden_device_alerts_and_manual_exclusion() {
