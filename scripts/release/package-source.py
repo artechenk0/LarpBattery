@@ -19,7 +19,7 @@ PATTERNS = (
     "scripts/build.ps1", "scripts/release/verify-exe.ps1",
     "scripts/diagnostics/measure.ps1", "scripts/diagnostics/G435-smart.cmd",
     "scripts/diagnostics/snapshot.ps1",
-    "docs/WINDOWS.md",
+    "docs/development/build.md",
 )
 
 
