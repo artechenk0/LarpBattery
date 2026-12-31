@@ -1,0 +1,16 @@
+# Сборка и локальные инструменты
+/target/
+/.tools/
+/.local/
+
+# Файлы редакторов и ОС
+/.idea/
+*.swp
+Thumbs.db
+Desktop.ini
+.DS_Store
+/crates/batteryshow-windows/gen/
+/frontend/node_modules/
+/frontend/dist/
+/frontend/test-results/
+/frontend/playwright-report/

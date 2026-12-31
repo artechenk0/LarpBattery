@@ -1,0 +1,4 @@
+# The portable EXE should not require a separate Visual C++ redistributable.
+# Let rustc link the complete CRT. The additional Tauri helper would force dynamic UCRT.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

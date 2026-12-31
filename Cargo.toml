@@ -1,0 +1,9 @@
+[workspace]
+members = ["crates/batteryshow-core", "crates/batteryshow-windows"]
+default-members = ["crates/batteryshow-core"]
+resolver = "2"
+
+[profile.release]
+opt-level = "s"
+strip = "symbols"
+lto = "thin"

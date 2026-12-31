@@ -1,0 +1,86 @@
+name: BatteryShow checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --no-default-features --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --no-default-features --locked
+      - run: cargo build -p batteryshow-windows --example demo-driver --no-default-features --locked
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Check React against the Rust demo driver
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+          npm test
+          npm audit --audit-level=high
+      - run: cargo install cargo-audit --version 0.23.0 --no-default-features
+      - run: cargo audit
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Match release tag to application versions
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          $version = ($metadata.packages | Where-Object name -eq 'batteryshow-windows').version
+          if ("v$version" -cne $env:GITHUB_REF_NAME) { throw "Expected tag v$version" }
+          foreach ($file in 'crates/batteryshow-windows/tauri.conf.json', 'frontend/package.json') {
+            if ((Get-Content $file -Raw | ConvertFrom-Json).version -cne $version) {
+              throw "Expected version $version in $file"
+            }
+          }
+      - name: Check both variants with MSVC
+        shell: pwsh
+        run: ./scripts/build.ps1 -Build Both
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BatteryShow-${{ github.sha }}
+          path: |
+            target/portable/BatteryShow.exe
+            target/portable/BatteryShow.exe.sha256
+          if-no-files-found: error
+
+  release:
+    needs: [portable, windows]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: BatteryShow-${{ github.sha }}
+      - name: Verify and publish Windows x64 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check BatteryShow.exe.sha256
+          gh release create "$GITHUB_REF_NAME" BatteryShow.exe BatteryShow.exe.sha256 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "BatteryShow $GITHUB_REF_NAME"
