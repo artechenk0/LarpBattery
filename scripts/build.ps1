@@ -55,7 +55,7 @@ function Build-Variant {
 Push-Location -LiteralPath $root
 try {
     if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
-        throw 'Install Rust via rustup and reopen PowerShell. See docs/WINDOWS.md.'
+        throw 'Install Rust via rustup and reopen PowerShell. See docs/development/build.md.'
     }
     $pin = Get-Content -LiteralPath 'rust-toolchain.toml' -Raw
     if ($pin -notmatch '(?m)^channel\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"') {
