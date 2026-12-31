@@ -253,6 +253,11 @@ impl Session {
     fn command(&mut self, command: Command) {
         match self.app.command(command) {
             Ok(Effect::None) => {}
+            Ok(Effect::Scan) => {
+                for source in [&self.usb, &self.bluetooth].into_iter().flatten() {
+                    source.request(Request::Scan);
+                }
+            }
             Ok(Effect::Save { startup_changed }) => {
                 if startup_changed {
                     self.update_startup();

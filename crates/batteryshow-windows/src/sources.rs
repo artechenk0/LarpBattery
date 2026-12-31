@@ -155,6 +155,7 @@ impl BatteryProperties {
 #[derive(Default)]
 pub struct BluetoothCache {
     connected: bool,
+    stale_power: Option<Power>,
     stale: Option<Level>,
     accepted: Option<Level>,
     power: Option<Power>,
@@ -181,6 +182,11 @@ impl BluetoothCache {
         if connected != Some(true) {
             self.connected = false;
             self.pending = None;
+            if level.is_some() {
+                self.stale_power = Some(power);
+            } else if self.accepted.is_some() {
+                self.stale_power = self.power;
+            }
             self.stale = level.or(self.accepted).or(self.stale);
             self.accepted = None;
             self.power = None;
@@ -200,8 +206,20 @@ impl BluetoothCache {
         self.pending = None;
         if level.is_none() || self.stale == level {
             self.accepted = None;
-            return Observation::Online(None, Power::Unknown);
+            let fresh = matches!(
+                (self.stale_power, power),
+                (Some(Power::Battery), Power::Charging) | (Some(Power::Charging), Power::Battery)
+            );
+            return Observation::Online(
+                None,
+                if fresh && level.is_some() {
+                    power
+                } else {
+                    Power::Unknown
+                },
+            );
         }
+        self.stale_power = None;
         self.stale = None;
         if self.accepted == level && self.power == Some(power) {
             return Observation::Deferred;
@@ -219,6 +237,17 @@ impl BluetoothCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn power_change_does_not_validate_cached_percent() {
+        let mut cache = BluetoothCache::default();
+        let t = Duration::from_secs;
+        cache.sample(Some(false), (Some(38), Power::Battery), t(0));
+        cache.sample(Some(true), (Some(38), Power::Charging), t(1));
+        assert_eq!(
+            cache.sample(Some(true), (Some(38), Power::Charging), t(9)),
+            Observation::Online(None, Power::Charging)
+        );
+    }
     #[test]
     fn charging_requires_consistent_explicit_evidence() {
         let mut props = BatteryProperties::default();

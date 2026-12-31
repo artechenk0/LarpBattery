@@ -246,3 +246,19 @@ test("unknown charge, genuine zero, long names and independent switches", async 
   await expect(page.getByText("AJ159 duplicate 2")).toBeVisible();
   expect(state.errors).toEqual([]);
 });
+
+test("remove and restore a device with its preferences", async ({ page }) => {
+  await open(page, { desktop: true });
+  const name = "G435 Bluetooth Gaming Headset";
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByTitle("Remove " + name).click();
+  const toggle = page.getByRole("switch", { name: "Taskbar " + name });
+  await expect(toggle).toHaveCount(0);
+  await page.getByTitle("Back").click();
+  await expect(page.getByText(name, { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Add device" }).click();
+  await page.getByTitle("Add " + name).click();
+  await expect(toggle).toBeVisible();
+  await expect(toggle).not.toBeChecked();
+});

@@ -123,7 +123,7 @@ fn main() -> io::Result<()> {
         app.advance(Duration::from_millis(input.advance));
         if let Some(command) = input.command {
             match app.command(command) {
-                Ok(Effect::None) => {}
+                Ok(Effect::None | Effect::Scan) => {}
                 Err(error) => app.report("Command failed", error),
                 Ok(Effect::Save { .. }) if mode.is_some() => {}
                 Ok(Effect::Notify(notice)) if mode.is_some() => {

@@ -13,6 +13,8 @@ export interface Device {
   tone: "low" | "critical" | "accent";
   updated: number | null;
   taskbar: boolean;
+  removed: boolean;
+  charging: boolean;
   alerts: boolean;
   canRefresh: boolean;
   refreshing: boolean;
@@ -42,11 +44,11 @@ export interface Panel {
 
 export type Command =
   | { type: "rename"; id: string; name: string }
-  | { type: "taskbar" | "alerts"; id: string; value: boolean }
+  | { type: "taskbar" | "removed" | "alerts"; id: string; value: boolean }
   | { type: "startup" | "logging"; value: boolean }
   | { type: "refresh"; id: string }
   | { type: "demo"; action: "pause" | "resume" | "previous" | "next" | "restart" }
-  | { type: "dismissNotice" | "testNotification" };
+  | { type: "scan" | "dismissNotice" | "testNotification" };
 
 export type Send = (command: Command) => void;
 
