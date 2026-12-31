@@ -1,32 +1,23 @@
 # Разработка BatteryShow
 
-## Сборка и выпуск
+[Первая сборка](docs/development/build.md) · [Проверки на Linux и Windows](docs/development/testing.md) · [Карта документации](docs/README.md)
 
-На Windows запустите из корня репозитория в PowerShell одну из команд.
+## Ветка и Pull Request
 
-| Команда | Результат |
-|---|---|
-| `.\build.ps1 dev` | Vite и отладочный `target/debug/BatteryShow.exe`. При первом запуске устанавливает зависимости npm. После изменения lock-файла выполните `npm ci --prefix frontend` |
-| `.\build.ps1 test` | Сборка интерфейса, Playwright и тесты Rust для Shell и Full |
-| `.\build.ps1 check` | Всё из test, проверка форматирования и Clippy |
-| `.\build.ps1 release` | Всё из check, сборка Full, проверка типа PE и импортов DLL. EXE и SHA-256 находятся в `target/portable` |
-| `.\build.ps1 clean` | Удаляет сборки Cargo в target и интерфейс frontend/dist |
+1. Проверьте `git status --short --branch` и открытые [Pull Request](https://github.com/artechenk0/LarpBattery/pulls). Сохраните незавершённую работу отдельно. Для новой задачи из чистого рабочего дерева выполните команды ниже. Имя ветки приведено для примера.
 
-Для тестов Playwright устанавливает Chromium. Чтобы использовать установленный браузер, задайте путь к EXE через `BATTERYSHOW_BROWSER`. Для диагностического EXE Shell выполните `.\scripts\build.ps1 -Build Shell`. В исходном ZIP используйте Build.cmd.
+   ```sh
+   git fetch origin main
+   git switch --no-track -c fix/panel-focus origin/main
+   ```
 
-### Подготовка версии
+2. Выберите [функцию, ошибку, рефакторинг или UI](docs/workflows/changes.md), [устройство или диагностику](docs/workflows/hardware.md), [документацию](docs/workflows/changes.md#документация) либо [выпуск](docs/workflows/release.md). Выполните проверки затронутых компонентов.
+3. Проверьте `git diff`. Добавьте нужные файлы по имени или через `git add -p` для отслеживаемых изменений. Сверьте `git diff --cached` и `git diff --cached --check`. Объединяйте в коммите изменения с одной целью.
+4. Выполните `git commit`, затем `git push -u origin HEAD`. Откройте Pull Request в `main`. Опишите наблюдаемое изменение, способ проверки, результаты и оставшиеся ограничения. Проверьте [GitHub Actions](.github/workflows/check.yml) для своего коммита.
 
-Из чистой ветки main выполните, например, `.\release.ps1 0.1.2`. Скрипт проверяет, что версия новее текущей в Cargo.toml пакета batteryshow-windows, синхронизирует конфигурацию Tauri, npm и оба lock-файла, запускает release и создаёт локальные коммит и аннотированный тег. При ошибке сборки изменения версии остаются для проверки. Перед коммитом настройте имя и почту Git. Скрипт ничего не отправляет.
+## Что обновлять
 
-После приёмки и подключения origin команда `git push --atomic origin main refs/tags/v0.1.2` отправит ветку и тег. Отправка тега запускает автоматическую публикацию. Ограничьте создание тегов выпуска в настройках GitHub доверенными участниками.
-
-### GitHub Actions
-
-[Workflow](.github/workflows/check.yml) запускается для pull request, при отправке в main и вручную через Actions. Ручной запуск позволяет собрать Shell дополнительно. Linux проверяет Rust, аудит зависимостей и интерфейс. Windows получает проверенный frontend/dist, проверяет обе конфигурации, собирает Full и проверяет запуск окна WebView2 в режиме --demo. Артефакт Windows называется `BatteryShow-<SHA коммита>`. В обычных проверках кешируются скачанные зависимости. При сборке тега кеши отключены.
-
-Только отправка тега вида `vX.Y.Z`, совпадающего с версией приложения, запускает публикацию после успешных проверок. Задание release проверяет SHA-256 и создаёт GitHub Release с EXE, контрольной суммой и описанием изменений.
-
-Документ определяет требования к будущим изменениям. [Архитектура](docs/ARCHITECTURE.md) описывает границы модулей, [спецификация](docs/SPEC.md) задаёт поведение. Сборка описана в [инструкции Windows](docs/WINDOWS.md), замеры устройств приведены в [журнале](docs/DIAGNOSTICS.md).
+При изменении поведения уточните [требования](docs/specifications/product.md) и затронутую инструкцию пользователя. Изменение границ пакетов объясните в новом [ADR](docs/adr/) и отразите в [архитектуре](docs/architecture/overview.md). В [ROADMAP](ROADMAP.md) меняйте статус по факту выполнения. В отчётах разделяйте [проверки сборок](docs/diagnostics/builds.md) и [испытания устройств](docs/diagnostics/devices.md).
 
 ## Стандарт Rust-кода
 
@@ -47,83 +38,4 @@
 - В `batteryshow-windows` локализовать `unsafe` у вызовов системных API. Предоставить вызывающему коду безопасные функции. Каждый блок сопровождается комментарием `SAFETY:` с обоснованием конкретных предусловий.
 - Для буферов проверить размер, выравнивание и срок жизни. Для системных ресурсов определить владельца и путь освобождения при ошибках. Если восстановление устройства может завершиться ошибкой, результат проверять явно.
 
-## Проверки до принятия изменений
-
-Локальные проверки выполняются из корня workspace. [Конфигурация GitHub Actions](.github/workflows/check.yml) подготовлена для будущего подключения репозитория.
-
-### Linux · ядро без оборудования
-
-```sh
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --locked --no-default-features -- -D warnings
-cargo test --workspace --locked --no-default-features
-cargo build --locked --no-default-features -p batteryshow-windows --example demo-driver
-cargo audit
-```
-
-Для последней команды нужен `cargo-audit`. Тесты Windows-пакета на Linux проверяют размещение и прозрачность индикаторов, жизненный цикл окна, контракт сообщений, хранение настроек и логику кеша Bluetooth. Проверку интерфейса запускаем после сборки demo-driver с Node.js 24 или 26.
-
-```sh
-cd frontend
-npm ci
-npm run build
-npx playwright install chromium
-npm test
-npm audit
-cd ..
-```
-
-В переменной окружения `BATTERYSHOW_BROWSER` можно задать путь к имеющемуся Chromium. Playwright читает собранные файлы через перехват локального тестового адреса. Драйвер получает команды по stdin и не обращается к устройствам или профилю. Перед проверкой полной цели Windows должен существовать `frontend/dist`.
-
-Для дополнительной проверки типов MSVC на Fedora понадобятся `rustup target add x86_64-pc-windows-msvc` и утилиты `llvm-rc` и `clang-cl` из пакетов LLVM и Clang. Системный GCC для цели MSVC не подходит.
-
-```sh
-export CC_x86_64_pc_windows_msvc=clang-cl CXX_x86_64_pc_windows_msvc=clang-cl
-cargo clippy --workspace --all-targets --target x86_64-pc-windows-msvc --locked -- -D warnings
-cargo clippy --workspace --all-targets --target x86_64-pc-windows-msvc --locked --no-default-features -- -D warnings
-```
-
-### Linux · сборка готового EXE для Windows
-
-Для кросс-сборки установите [cargo-xwin](https://github.com/rust-cross/cargo-xwin) и компоненты LLVM из его инструкции. В проверенной конфигурации использованы cargo-xwin 0.25.0, clang-cl, lld-link и llvm-rc. Для загрузки SDK и CRT требуется принятие [условий Microsoft](https://go.microsoft.com/fwlink/?LinkId=2086102). Соберите интерфейс по инструкции выше, затем из корня проекта выполните
-
-```sh
-cargo xwin build --release --locked --target x86_64-pc-windows-msvc -p batteryshow-windows --bin BatteryShow
-mkdir -p target/portable
-cp target/x86_64-pc-windows-msvc/release/BatteryShow.exe target/portable/
-llvm-readobj --file-headers --coff-imports target/portable/BatteryShow.exe
-sha256sum target/portable/BatteryShow.exe
-```
-
-Для варианта Full проверьте тип PE32+ GUI x64, наличие встроенного интерфейса и отсутствие зависимостей от отдельного WebView2Loader.dll и Visual C++ Redistributable. Оба варианта используют одно имя цели Cargo. Копируйте Full до сборки Shell в том же каталоге. Вариант Shell предназначен для диагностики.
-
-### Windows · все пакеты
-
-[Скрипт PowerShell](scripts/build.ps1) по умолчанию проверяет и собирает Full с интерфейсом и отдельный `battery-probe` в Debug. Ключ `-Build Both` дополнительно проверяет Shell без WebView. Для отдельной проверки Full используются команды ниже.
-
-```powershell
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
-cargo build -p batteryshow-windows --bin BatteryShow --release --locked
-```
-
-Зафиксировать проверенную стабильную версию Rust и компоненты rustfmt и Clippy в `rust-toolchain.toml`. Стандартные предупреждения Clippy блокируют принятие изменения. Дополнительные правила включать выборочно, локальные исключения пояснять. См. [группы проверок Clippy](https://doc.rust-lang.org/clippy/lints.html).
-
-В GitHub Actions проверять pull request и основную ветку. На Linux добавить аудит зависимостей. На Windows собирать из чистой копии с MSVC и Windows SDK без пользовательской `.tools`. Релиз собирать без заранее заполненного кеша. Для фронтенда проверять TypeScript, сборку и поведение в Chromium. Сохранять EXE как артефакт с идентификатором коммита. Публикация релиза — отдельное действие.
-
-## Как подтвердить поведение
-
-Проверяемые правила покрываем тестами на заданных событиях и времени. Для исправления ошибки добавляем сценарий, воспроизводящий сбой. Если нужны реальные устройства, записываем шаги и результат в [журнал испытаний](docs/DIAGNOSTICS.md).
-
-| Сценарий | Ожидаемый результат |
-|---|---|
-| Неизвестный заряд, затем 0% | Первое известное значение отображается без предупреждения |
-| 21 → 20 → 20 → 10 → 9 и отдельно 21 → 9 | Два предупреждения в первом случае, одно во втором. При выключенных Alerts оба сценария дают ноль |
-| Две мыши, событие и опрос одной из них | Две независимые записи, одно обновление состояния без повторных предупреждений |
-| Возврат на 29-й секунде и отсутствие связи 30 секунд | В первом случае значок остаётся, во втором скрывается |
-| G435 занята, аудио неизвестно или с замера прошла секунда | Фоновый запрос откладывается. Явный `Refresh` сразу начинает замер, если приёмник свободен и исправен |
-| G435, интервал истёк, 14 и 15 секунд тишины | Автоматический опрос разрешён только во втором случае. Прерывание тишины сбрасывает отсчёт |
-| Не подтверждено восстановление приёмника | Тестовый адаптер фиксирует остановку новых запросов к G435. Остальные устройства продолжают работать |
-| Пауза демо на 29-й секунде отключения | После возобновления до скрытия остаётся секунда. Переход между этапами не повторяет пропущенные уведомления |
-
-На Windows 11 проверить конкретный артефакт по [критериям приёмки](docs/SPEC.md#критерии-готовности-первой-версии). Записать коммит, сборку ОС, модель, подключение, ожидание и фактический результат. Отдельно отметить непроверенные сценарии. Тесты с виртуальными устройствами не подтверждают точность показаний реального оборудования.
+Версию Rust, rustfmt и Clippy задаёт `rust-toolchain.toml`. Стандартные предупреждения Clippy блокируют принятие изменения. Дополнительные правила включать выборочно, локальные исключения пояснять. См. [группы проверок Clippy](https://doc.rust-lang.org/clippy/lints.html).
