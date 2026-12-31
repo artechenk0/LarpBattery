@@ -1,6 +1,11 @@
 # Windows PowerShell 5.1 or PowerShell 7. Nothing here starts a device probe.
 [CmdletBinding()]
-param([ValidateSet('Both', 'Shell', 'Full')][string]$Build = 'Full')
+param(
+    [ValidateSet('Both', 'Shell', 'Full')][string]$Build = 'Full',
+    [ValidateSet('legacy','dev','test','check','release','clean','ci')]
+    [string]$Task = 'legacy',
+    [switch]$IncludeShell
+)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -22,8 +27,12 @@ function Invoke-Checked {
 function Build-Variant {
     param([string]$Name, [string[]]$Flags)
     Write-Host "Checking $Name..."
-    Invoke-Checked cargo (@('clippy', '--workspace', '--all-targets', '--locked') + $Flags + @('--', '-D', 'warnings'))
+    if ($Task -ne 'test') {
+        Invoke-Checked cargo (@('clippy', '--workspace', '--all-targets', '--locked') + $Flags + @('--', '-D', 'warnings'))
+    }
     Invoke-Checked cargo (@('test', '--workspace', '--locked') + $Flags)
+    if ($Task -in 'test','check') { return }
+    if ($Name -eq 'shell' -and $Task -ne 'legacy' -and !$IncludeShell) { return }
     Invoke-Checked cargo (@('build', '-p', 'batteryshow-windows', '--bin', 'BatteryShow', '--release', '--locked') + $Flags)
     $source = Join-Path $env:CARGO_TARGET_DIR 'release/BatteryShow.exe'
     $folder = if ($Name -eq 'full') {
@@ -34,6 +43,9 @@ function Build-Variant {
     New-Item -ItemType Directory -Force -Path $folder | Out-Null
     $exe = Join-Path $folder 'BatteryShow.exe'
     Copy-Item -LiteralPath $source -Destination $exe -Force
+    if ($Name -eq 'full') {
+        & "$PSScriptRoot/verify-exe.ps1" -Exe $exe -Smoke:($Task -eq 'ci')
+    }
     $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
     "$($hash.ToLowerInvariant())  BatteryShow.exe" | Set-Content -LiteralPath "$exe.sha256" -Encoding Ascii
     Write-Host "Ready: $exe"
@@ -57,6 +69,13 @@ try {
         Invoke-Checked rustup @('toolchain', 'install', $toolchain, '--profile', 'minimal', '--component', 'clippy,rustfmt')
     }
     $env:RUSTUP_TOOLCHAIN = $toolchain
+    if ($Task -eq 'clean') {
+        Invoke-Checked cargo @('clean')
+        if (Test-Path -LiteralPath "$root/frontend/dist") {
+            Remove-Item -LiteralPath "$root/frontend/dist" -Recurse -Force
+        }
+        return
+    }
     $components = & rustup component list --installed
     if ($LASTEXITCODE -ne 0) { throw 'Could not list installed components.' }
     foreach ($component in 'rustfmt', 'clippy') {
@@ -65,13 +84,15 @@ try {
         }
     }
     if ($Build -ne 'Shell') {
-        if (-not (Test-Path -LiteralPath 'SOURCE_ID.txt' -PathType Leaf)) {
+        if ($Task -ne 'ci' -and -not (Test-Path -LiteralPath 'SOURCE_ID.txt' -PathType Leaf)) {
             if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) {
                 throw 'Install Node.js with npm, or use the source archive with an embedded frontend.'
             }
             Push-Location -LiteralPath 'frontend'
             try {
-                Invoke-Checked npm.cmd @('ci', '--no-fund')
+                if ($Task -ne 'dev' -or !(Test-Path 'node_modules/.bin/vite.cmd')) {
+                    Invoke-Checked npm.cmd @('ci', '--no-fund', '--no-audit')
+                }
                 Invoke-Checked npm.cmd @('run', 'build')
             } finally { Pop-Location }
         }
@@ -79,13 +100,25 @@ try {
             throw 'The packaged frontend is missing. Extract the entire archive.'
         }
     }
-    Invoke-Checked rustc @('-Vv')
-    Invoke-Checked cargo @('fmt', '--all', '--', '--check')
+    if ($Task -eq 'dev') {
+        Invoke-Checked cargo @('build','--locked','-p','batteryshow-windows','--bin','BatteryShow')
+        return
+    }
+    if ($Task -ne 'test') { Invoke-Checked cargo @('fmt', '--all', '--', '--check') }
     if (Test-Path -LiteralPath 'SOURCE_ID.txt') { Get-Content -LiteralPath 'SOURCE_ID.txt' }
 
-    Invoke-Checked cargo @('build', '-p', 'batteryshow-windows', '--bin', 'battery-probe', '--locked', '--no-default-features')
-    if (-not (Test-Path -LiteralPath 'target/debug/battery-probe.exe' -PathType Leaf)) {
-        throw 'Expected target/debug/battery-probe.exe for G435-smart.cmd.'
+    if ($Task -eq 'legacy') {
+        Invoke-Checked cargo @('build', '-p', 'batteryshow-windows', '--bin', 'battery-probe', '--locked', '--no-default-features')
+    }
+    if ($Task -in 'test','check','release') {
+        Invoke-Checked cargo @('build','-p','batteryshow-windows','--example','demo-driver','--no-default-features','--locked')
+        Push-Location frontend
+        try {
+            if (!$env:BATTERYSHOW_BROWSER) {
+                Invoke-Checked npx.cmd @('playwright','install','--only-shell','chromium')
+            }
+            Invoke-Checked npm.cmd @('test')
+        } finally { Pop-Location }
     }
     if ($Build -ne 'Full') { Build-Variant -Name 'shell' -Flags @('--no-default-features') }
     if ($Build -ne 'Shell') { Build-Variant -Name 'full' -Flags @() }

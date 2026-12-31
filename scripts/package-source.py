@@ -15,7 +15,7 @@ PATTERNS = (
     "frontend/vite.config.ts", "frontend/playwright.config.ts", "frontend/index.html",
     "frontend/src/**/*.ts", "frontend/src/**/*.tsx", "frontend/src/**/*.css", "frontend/tests/*.ts",
     "frontend/dist/index.html", "frontend/dist/assets/*.js", "frontend/dist/assets/*.css",
-    "scripts/build.ps1", "scripts/measure.ps1", "scripts/G435-smart.cmd", "scripts/snapshot.ps1",
+    "scripts/build.ps1", "scripts/verify-exe.ps1", "scripts/measure.ps1", "scripts/G435-smart.cmd", "scripts/snapshot.ps1",
     "docs/WINDOWS.md",
 )
 
