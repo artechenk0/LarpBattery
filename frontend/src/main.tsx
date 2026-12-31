@@ -45,8 +45,7 @@ function Screen({ data, send, report }: { data: Panel; send: Send; report: (erro
 
   const goBack = () => { setRename(null); showSettings(false); };
   return (
-    <motion.div className="frame" ref={frame} initial={{ y: 9, opacity: 0 }}
-      animate={ready ? { y: 0, opacity: 1 } : { y: 9, opacity: 0 }} transition={{ duration: 0.16 }}>
+    <div className="frame" ref={frame} data-ready={ready}>
       <header>
         {settings && <button className="icon-btn" title="Back" onClick={goBack}>
           <ArrowLeft size={20} strokeWidth={1.7} />
@@ -68,7 +67,7 @@ function Screen({ data, send, report }: { data: Panel; send: Send; report: (erro
           <span>Settings</span>
         </button>
       </footer>}
-    </motion.div>
+    </div>
   );
 }
 

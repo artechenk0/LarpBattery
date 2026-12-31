@@ -69,6 +69,13 @@ body { overflow: hidden; }
   max-height: 100dvh;
   width: 100%;
 }
+/* Keep the resting frame untransformed across WebView resizes. */
+.frame[data-ready="false"] { opacity: 0; }
+.frame[data-ready="true"] { animation: panel-enter 160ms ease-out; }
+@keyframes panel-enter {
+  from { transform: translateY(9px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
 svg { display: block; flex-shrink: 0; shape-rendering: geometricPrecision; }
 h1, h2, h3, strong, .device-title { font-weight: 600; }
 button, .toggle { cursor: pointer; }
