@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Gamepad2, Headphones, Keyboard, Mouse, Pencil, RefreshCw, Bell } from "lucide-react";
+import { Gamepad2, Headphones, Keyboard, Mouse, Pencil, RefreshCw, Bell, Plus, Minus, Zap } from "lucide-react";
 import { motion } from "motion/react";
 import type { Device, Panel, Send } from "../bridge";
 import { Switch } from "./ui/switch";
@@ -33,14 +33,14 @@ function Reading({ device: d, send }: { device: Device; send: Send }) {
         <div className="flex items-center device-title">
           <h2 className="truncate" title={d.name}>{d.name}</h2>
           <Refresh device={d} send={send} />
-          <span className="ml-auto pl-2 tabular-nums">{d.label}</span>
+          <span className="level ml-auto pl-2 tabular-nums">{d.charging && <Zap size={15} fill="currentColor" aria-hidden />}{d.label}</span>
         </div>
         <div className="track" role="meter" aria-label={d.name + " battery"}
           aria-valuemin={0} aria-valuemax={100} aria-valuenow={d.percent ?? undefined} aria-valuetext={d.label}>
           <motion.div data-tone={d.tone} initial={false}
             animate={{ width: (d.percent ?? 0) + "%" }} transition={{ duration: 0.18 }} />
         </div>
-        <p className="description">
+        <p className="description" data-charging={d.charging}>
           {d.transport} · {d.status}
           {d.updated !== null && <> · Updated {time.format(d.updated)}</>}
         </p>
@@ -50,8 +50,8 @@ function Reading({ device: d, send }: { device: Device; send: Send }) {
 }
 
 export function Readings({ snapshot, send }: Content) {
-  const connected = snapshot.devices.filter(d => d.connected);
-  const pending = snapshot.devices.filter(d => d.pending);
+  const connected = snapshot.devices.filter(d => !d.removed && d.connected);
+  const pending = snapshot.devices.filter(d => !d.removed && d.pending);
   return (
     <div className="readings">
       {connected.length > 0 && <ul>
@@ -115,14 +115,30 @@ function Rename({ device, close, send }: { device: Device; close: () => void; se
 
 export function Settings({ snapshot, send, rename }: Content & { rename: string | null }) {
   const [editing, edit] = useState(rename);
+  const [adding, setAdding] = useState(false);
+  const active = snapshot.devices.filter(d => !d.removed);
+  const available = snapshot.devices.filter(d => d.removed);
   const [low, critical] = snapshot.thresholds;
   return (
     <div className="preferences">
       <section>
-        <h2 className="device-heading">Devices</h2>
-        {!snapshot.devices.length && <p className="empty">No devices detected yet</p>}
+        <div className="device-heading">
+          <h2>Devices</h2>
+          <button aria-expanded={adding} onClick={() => {
+            if (!adding) send({ type: "scan" });
+            setAdding(!adding);
+          }}>{adding ? "Done" : <><Plus size={15} />Add device</>}</button>
+        </div>
+        {adding && <div className="picker">
+          <p>Pair a Bluetooth device in Windows or plug in a supported USB receiver. New devices appear automatically.</p>
+          {available.map(d => <button key={d.id} title={"Add " + d.name}
+            onClick={() => send({ type: "removed", id: d.id, value: false })}>
+            <Plus size={16} /><span className="truncate">{d.name}</span><small>{d.transport}</small>
+          </button>)}
+        </div>}
+        {!active.length && !adding && <p className="empty">No devices selected</p>}
         <ul>
-          {snapshot.devices.map(d =>
+          {active.map(d =>
             <li key={d.id}>
               <div className="device-heading-row">
                 <DeviceIcon device={d} compact />
@@ -133,12 +149,16 @@ export function Settings({ snapshot, send, rename }: Content & { rename: string 
                       <button className="icon-btn" title={"Rename " + d.name} onClick={() => edit(d.id)}>
                         <Pencil size={16} strokeWidth={1.65} />
                       </button>
+                      <button className="icon-btn remove" title={"Remove " + d.name}
+                        onClick={() => send({ type: "removed", id: d.id, value: true })}>
+                        <Minus size={17} />
+                      </button>
                     </>}
               </div>
-              {(!d.connected || d.blocked) && <div className="description device-state flex items-center">
-                {d.blocked ? "Receiver recovery unconfirmed. Polling stopped." : d.status}
-                {!snapshot.demo && <Refresh device={d} send={send} />}
-              </div>}
+              <div className="description device-state flex items-center">
+                {d.blocked ? "Receiver recovery unconfirmed. Polling stopped." : d.transport + " · " + d.status}
+                {!d.connected && !snapshot.demo && <Refresh device={d} send={send} />}
+              </div>
               <div className="device-toggles">
                 <Toggle title="Taskbar" name={d.name} value={d.taskbar}
                   change={value => send({ type: "taskbar", id: d.id, value })} />

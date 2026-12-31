@@ -55,6 +55,8 @@ fn properties() -> IIterable<HSTRING> {
         HSTRING::from(CONTAINER),
         HSTRING::from(CONNECTED),
         HSTRING::from(CATEGORY),
+        HSTRING::from("System.Devices.BatteryPlusCharging"),
+        HSTRING::from("System.Devices.BatteryLife"),
     ]
     .into()
 }
@@ -78,6 +80,15 @@ fn endpoints(filter: &HSTRING, devices: &mut BTreeMap<u128, Endpoint>) -> Result
         }
         let device = devices.entry(container.to_u128()).or_default();
         let link = get(CONNECTED).and_then(|v| v.GetBoolean()).ok();
+        if link == Some(true) {
+            if let Ok(value) = get("System.Devices.BatteryPlusCharging").and_then(|v| v.GetUInt8())
+            {
+                device.battery.combined(value);
+            }
+            if let Ok(value) = get("System.Devices.BatteryLife").and_then(|v| v.GetUInt8()) {
+                device.battery.level(value);
+            }
+        }
         if link == Some(true) || device.name.is_empty() {
             device.name = item.Name().map(|name| name.to_string()).unwrap_or_default();
         }

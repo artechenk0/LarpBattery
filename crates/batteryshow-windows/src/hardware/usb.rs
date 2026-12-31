@@ -306,6 +306,7 @@ pub(super) fn run(emit: Emit, tx: Sender<Message>, rx: Receiver<Message>) {
                         )));
                         match ajazz::percent(&bytes) {
                             Some(p) => Observation::Online(Level::new(p, false), Power::Unknown),
+                            None if ajazz::charging_or_off(&bytes) => Observation::ChargingOrOff,
                             None => Observation::Unconfirmed,
                         }
                     }
